@@ -58,8 +58,8 @@ footer{margin-top:22px;text-align:center}
 
 <script>
 {
-const KEY = 'namenZiehen.v3';
-const START = ['Kristian', 'Daniel', 'Thomas', 'Holger', 'Carola', 'Katja', 'Rico'];
+const KEY = 'namenZiehen.v4';
+const START = ['Kristian', 'Daniel', 'Thomas', 'Holger', 'Carola', 'Katja', 'Rico', 'Jörg'];
 // names: alle Teilnehmer, pool: noch zu vergebende Namen, done: wer schon gezogen hat
 let s = { names: [...START], pool: [...START], done: [], phase: 'ready' };
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.names) && Array.isArray(d.done)) s = d; } catch (e) {}
