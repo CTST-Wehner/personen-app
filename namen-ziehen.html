@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namen ziehen</title>
+<meta name="claude:search" content="Ein Losprogramm zum Wichteln: Man gibt die Namen aller Teilnehmer ein, dann tippt reihum jede Person auf ihren Namen und bekommt zufällig einen anderen Namen zugelost, nie den eigenen. Ein gezogener Name ist danach aus dem Topf, und es ist immer nur ein Name zu sehen. Große weiße Karte vor dunkelrotem Grund, wie ein Wichtel-Los oder Secret-Santa-Generator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#8c1430,#2a0711);--card:light-dark(#fff,#1c1013);--ink:light-dark(#1d0a10,#f6ecee);--soft:light-dark(#6b5157,#c7aeb4);--on:#fff;--gold:#f2c14e;--line:light-dark(#e8d9dc,#3d2329)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--on);font:17px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;align-items:center;padding:24px 16px 32px}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;font-weight:800;margin:8px 0 4px;text-align:center}
+.sub{margin:0 0 24px;text-align:center;opacity:.85}
+main{width:100%;max-width:560px}
+.card{background:var(--card);color:var(--ink);border-radius:22px;padding:28px 24px;box-shadow:0 18px 50px rgb(0 0 0/.3);text-align:center}
+textarea{width:100%;min-height:220px;font:inherit;font-size:17px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:transparent;color:var(--ink);resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+label{display:block;text-align:start;font-weight:600;margin-bottom:8px}
+.hint{color:var(--soft);font-size:15px;margin:10px 0 0;text-align:start}
+.c{text-align:center}
+.err{color:#d3243f;font-weight:600;min-height:1.5em;margin:8px 0 0}
+button{font:inherit;font-weight:700;min-height:52px;padding:12px 22px;border-radius:14px;border:0;cursor:pointer;width:100%;margin-top:14px}
+.main{background:var(--bg);color:#fff;font-size:20px}
+.alt{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.link{background:none;color:var(--on);opacity:.8;text-decoration:underline;min-height:44px;width:auto;margin:0 8px;font-weight:600;font-size:15px}
+.count{font-size:15px;color:var(--soft);margin:0 0 6px}
+.turn{font-size:clamp(24px,5vw,30px);font-weight:800;margin:0 0 6px;line-height:1.15}
+.name{font-size:clamp(40px,11vw,68px);font-weight:800;line-height:1.05;margin:18px 0 6px;overflow-wrap:anywhere;color:var(--bg)}
+:root[data-theme=dark] .name{color:var(--gold)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .name{color:var(--gold)}}
+.lot{width:112px;height:112px;margin:6px auto 10px;border-radius:50%;background:var(--gold);display:grid;place-items:center}
+.lot svg{width:60px;height:60px}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row button{flex:1 1 200px}
+.who{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:14px}
+.who button{margin:0;font-size:18px}
+footer{margin-top:22px;text-align:center}
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.55);display:grid;place-items:center;padding:16px}
+.dlg[hidden]{display:none}
+.dlg .card{max-width:420px}
+@media (prefers-reduced-motion:no-preference){.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.85);opacity:0}}}
+</style>
+</head>
+<body>
+<h1>Namen ziehen</h1>
+<p class="sub">Wichteln: Jeder zieht einen anderen Namen – nie den eigenen.</p>
+<main id="app"></main>
+<footer id="foot" hidden>
+  <button class="link" id="edit">Namen ändern</button>
+  <button class="link" id="restart">Neu verlosen</button>
+</footer>
+<div class="dlg" id="dlg" hidden><div class="card">
+  <p class="turn" id="dlgText"></p>
+  <div class="row"><button class="alt" id="dlgNo">Abbrechen</button><button class="main" id="dlgYes">Ja</button></div>
+</div></div>
+
+<script>
+{
+const KEY = 'namenZiehen.v4';
+const START = ['Kristian', 'Daniel', 'Thomas', 'Holger', 'Carola', 'Katja', 'Rico', 'Jörg'];
+// names: alle Teilnehmer, pool: noch zu vergebende Namen, done: wer schon gezogen hat
+let s = { names: [...START], pool: [...START], done: [], phase: 'ready' };
+try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.names) && Array.isArray(d.done)) s = d; } catch (e) {}
+if (s.phase !== 'setup') s.phase = s.done.length < s.names.length ? 'ready' : 'done';
+let who = null, shown = null; // nur im Speicher – nach Neuladen ist kein Name sichtbar
+
+const app = document.getElementById('app');
+const foot = document.getElementById('foot');
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
+const pick = list => list[crypto.getRandomValues(new Uint32Array(1))[0] % list.length];
+const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="#5a0c1f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s4 1 6 1c2 0 6 2 6-1s-4-3-6 1"/></svg>';
+
+// Zieht für "me" einen Namen: nie den eigenen, und so, dass am Ende niemand nur noch sich selbst übrig hat.
+function draw(me) {
+  const waiting = s.names.filter(n => n !== me && !s.done.includes(n));
+  let choices = s.pool.filter(n => n !== me);
+  if (waiting.length === 1) {
+    const last = waiting[0];
+    const safe = choices.filter(p => { const rest = s.pool.filter(n => n !== p); return !(rest.length === 1 && rest[0] === last); });
+    if (safe.length) choices = safe;
+  }
+  return pick(choices);
+}
+
+function render() {
+  foot.hidden = s.phase === 'setup';
+  const cnt = `<p class="count">${s.done.length} von ${s.names.length} haben schon gezogen</p>`;
+  if (s.phase === 'setup') {
+    app.innerHTML = `<form class="card" id="f">
+      <label for="ta">Alle, die mitmachen – einen Namen pro Zeile</label>
+      <textarea id="ta" placeholder="Anna&#10;Ben&#10;Clara&#10;David">${esc(s.names.join('\n'))}</textarea>
+      <p class="err" id="err"></p>
+      <button class="main" type="submit">Los geht's</button>
+      <p class="hint">Danach tippt reihum jeder auf seinen eigenen Namen und bekommt einen anderen zugelost. Der eigene Name kommt nie, und jeder Name wird nur einmal vergeben.</p>
+    </form>`;
+    document.getElementById('f').onsubmit = e => {
+      e.preventDefault();
+      const ta = document.getElementById('ta');
+      const raw = ta.value.split('\n').map(x => x.trim()).filter(Boolean);
+      const names = [...new Set(raw)];
+      const err = document.getElementById('err');
+      if (names.length < 3) { err.textContent = 'Bitte mindestens 3 Namen eingeben.'; return; }
+      if (names.length < raw.length) { err.textContent = 'Doppelte Namen wurden entfernt – bitte prüfen und nochmal tippen.'; ta.value = names.join('\n'); return; }
+      s = { names, pool: [...names], done: [], phase: 'ready' };
+      save(); render();
+    };
+  } else if (s.phase === 'ready') {
+    const open = s.names.filter(n => !s.done.includes(n));
+    app.innerHTML = `<div class="card pop">
+      <p class="turn">Wer ist dran?</p>${cnt}
+      <p class="hint c">Tippe auf deinen eigenen Namen.</p>
+      <div class="who">${open.map((n, i) => `<button class="alt" data-i="${i}">${esc(n)}</button>`).join('')}</div>
+    </div>`;
+    app.querySelectorAll('.who button').forEach(b => b.onclick = () => { who = open[+b.dataset.i]; s.phase = 'confirm'; render(); });
+  } else if (s.phase === 'confirm') {
+    app.innerHTML = `<div class="card pop">
+      <div class="lot">${icon}</div>
+      <p class="turn">Hallo ${esc(who)}!</p>
+      <p class="hint c">Schau, dass keiner mitliest – dann ziehen.</p>
+      <div class="row"><button class="alt" id="back">Zurück</button><button class="main" id="go">Name ziehen</button></div>
+    </div>`;
+    document.getElementById('back').onclick = () => { who = null; s.phase = 'ready'; render(); };
+    document.getElementById('go').onclick = () => {
+      shown = draw(who);
+      s.pool = s.pool.filter(n => n !== shown);
+      s.done.push(who);
+      s.phase = 'shown';
+      save(); render();
+    };
+  } else if (s.phase === 'shown') {
+    app.innerHTML = `<div class="card pop">
+      <p class="count">${esc(who)}, du beschenkst:</p>
+      <p class="name">${esc(shown)}</p>
+      <button class="main" id="hide">Gemerkt – ausblenden</button>
+      <p class="hint">Merk dir den Namen gut. Danach wird er ausgeblendet und das Gerät geht an die nächste Person.</p>
+    </div>`;
+    document.getElementById('hide').onclick = () => {
+      who = shown = null;
+      s.phase = s.done.length < s.names.length ? 'ready' : 'done';
+      save(); render();
+    };
+  } else {
+    app.innerHTML = `<div class="card pop">
+      <div class="lot">${icon}</div>
+      <p class="turn">Alle ${s.names.length} haben gezogen</p>
+      <p class="hint c">Jeder hat einen anderen Namen – viel Spaß beim Wichteln!</p>
+      <button class="alt" id="again">Nochmal von vorn</button>
+    </div>`;
+    document.getElementById('again').onclick = () => ask('Wirklich alles neu verlosen? Die bisherigen Namen gelten dann nicht mehr.', reset);
+  }
+}
+
+function reset() { s.pool = [...s.names]; s.done = []; s.phase = 'ready'; who = shown = null; save(); render(); }
+
+const dlg = document.getElementById('dlg');
+let onYes = null;
+function ask(text, fn) { document.getElementById('dlgText').textContent = text; onYes = fn; dlg.hidden = false; document.getElementById('dlgNo').focus(); }
+document.getElementById('dlgNo').onclick = () => { dlg.hidden = true; };
+document.getElementById('dlgYes').onclick = () => { dlg.hidden = true; onYes && onYes(); };
+document.getElementById('restart').onclick = () => ask('Alles neu verlosen? Die bisherigen Namen gelten dann nicht mehr.', reset);
+document.getElementById('edit').onclick = () => ask('Namen ändern? Die bisherige Verlosung wird dabei verworfen.', () => { s.phase = 'setup'; s.pool = []; s.done = []; save(); render(); });
+
+render();
+}
+</script>
+</body>
+</html>
