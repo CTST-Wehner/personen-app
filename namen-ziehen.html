@@ -58,9 +58,10 @@ footer{margin-top:22px;text-align:center}
 
 <script>
 {
-const KEY = 'namenZiehen.v2';
+const KEY = 'namenZiehen.v3';
+const START = ['Kristian', 'Daniel', 'Thomas', 'Holger', 'Carola', 'Katja', 'Rico'];
 // names: alle Teilnehmer, pool: noch zu vergebende Namen, done: wer schon gezogen hat
-let s = { names: [], pool: [], done: [], phase: 'setup' };
+let s = { names: [...START], pool: [...START], done: [], phase: 'ready' };
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.names) && Array.isArray(d.done)) s = d; } catch (e) {}
 if (s.phase !== 'setup') s.phase = s.done.length < s.names.length ? 'ready' : 'done';
 let who = null, shown = null; // nur im Speicher – nach Neuladen ist kein Name sichtbar
